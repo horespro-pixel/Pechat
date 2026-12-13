@@ -57,13 +57,13 @@ async function start(){
  }
 }
 function found(text){
- const m=String(text).match(/#f-(\d+)/i);
+ const m=String(text).match(/#([fsh])-(\d+)/i);
  if(!m){msg('Это не стикер из морозилки');return false}
  done=true;$('#frame').classList.add('hit');
- const id=m[1].padStart(4,'0');msg('F-'+id+' — открываю на складе…');
+ const k=m[1].toLowerCase(),id=m[2].padStart(4,'0');msg(({f:'F',s:'С',h:'Х'})[k]+'-'+id+' — открываю на складе…');
  try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}
  const base=/^https:\/\/claude\.ai\/artifact\//.test(text)?String(text).replace(/#.*$/,''):STORE;
- setTimeout(()=>{if(stream)stream.getTracks().forEach(t=>t.stop());location.href=base+'#f-'+id},350);
+ setTimeout(()=>{if(stream)stream.getTracks().forEach(t=>t.stop());location.href=base+'#'+k+'-'+id},350);
  return true;
 }
 async function scanOnce(){
