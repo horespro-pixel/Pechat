@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Печать стикеров</title>
+<meta name="theme-color" content="#1b5bc9">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d141c);--ink:light-dark(#13202b,#e6edf3);--mut:light-dark(#5b6976,#94a3b1);--line:light-dark(#dde4ea,#243240);--ice:#1b5bc9;--ok:light-dark(#1d7a3a,#5fd38a);--bad:light-dark(#cf3326,#ff7b6f);--card:light-dark(#f4f7fb,#131d28)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif}
+header{background:var(--ice);color:#fff;padding:18px 16px 16px}
+h1{margin:0;font-size:30px;line-height:1.1}
+.st{margin-top:8px;display:flex;align-items:center;gap:8px;font-size:15px;color:#ffffffd9}
+.dot{width:10px;height:10px;border-radius:50%;background:#ffffff80}
+.dot.on{background:#5fd38a}
+main{max-width:640px;margin:0 auto;padding:16px}
+.stk{display:flex;flex-direction:column;gap:12px}
+.stk figure{margin:0;display:flex;flex-direction:column;gap:4px}
+.stk img{width:min(100%,300px);border:1px solid var(--line);border-radius:6px;background:#fff;flex:none}
+.stk figcaption{font-size:14px;color:var(--mut)}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:52px;padding:12px 18px;font-weight:600}
+.go{width:100%;background:var(--ice);color:#fff;font-size:19px;margin:18px 0 10px}
+.go:disabled{opacity:.6}
+.sec{width:100%;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.msg{padding:12px 14px;border-radius:12px;background:var(--card);margin:10px 0;font-size:15px}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+details{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut);margin:10px 0}
+select,input{font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:44px}
+pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--card);border-radius:10px;padding:10px;max-height:320px;overflow:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.hint{font-size:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header><h1>Печать стикеров</h1><div class="st"><span class="dot" id="dot"></span><span id="stText">Принтер не подключён</span></div></header>
+<main>
+ <div class="stk" id="stk"></div>
+ <button class="go" id="go">Печать</button>
+ <div class="msg" id="msg" hidden></div>
+ <button class="sec" id="diag">Проверить принтер</button>
+ <p class="hint">Откройте эту страницу в Chrome. При первой печати Chrome покажет список устройств — выберите свой принтер. Приложение FlashLabel на телефоне должно быть закрыто, иначе принтер занят.</p>
+ <details id="set">
+  <summary>Настройки</summary>
+  <label>Протокол принтера<select id="variant"><option value="aiyin">A — AiYin (по умолчанию)</option><option value="base">B — Lujiang / LuckP</option></select></label>
+  <div class="row">
+   <label>Плотность печати<select id="density"><option value="0">Светлее</option><option value="1" selected>Обычная</option><option value="2">Темнее</option></select></label>
+   <label>Ширина печати, точек<input type="number" id="head" min="96" max="832" step="8" value="384"></label>
+  </div>
+  <label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label>
+  <button class="sec" id="forget">Забыть выбранный принтер</button>
+ </details>
+ <details id="logBox">
+  <summary>Журнал</summary>
+  <pre id="log"></pre>
+  <button class="sec" id="copy">Скопировать журнал</button>
+ </details>
+</main>
+<script src="qrcode.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const pl=(n,a,b,c)=>{const t=n%100,u=t%10;return t>10&&t<20?c:u>1&&u<5?b:u===1?a:c};
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ');
+const UUID=s=>s.length===4?`0000${s}-0000-1000-8000-00805f9b34fb`:s;
+// UART-like services used by this printer family: [service, write, notify]
+const PAIRS=[['18f0','2af1','2af0'],['ff00','ff02','ff01'],['49535343-fe7d-4ae5-8fa9-9fafd205e455','49535343-8841-43f4-a8d4-ecbe34729bb3','49535343-1e4d-4bd9-ba61-23c647249616'],['e7810a71-73ae-499d-8c15-faa9aef0c3f2','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f'],['ffe0','ffe1','ffe1'],['ae30','ae01','ae02']].map(p=>p.map(UUID));
+const EXTRA=['fee7','ff10','ae00','ff80'].map(UUID);
+const VAR={aiyin:[[0x10,0xff,0xfe,0x01],[0x10,0xff,0xfe,0x45]],base:[[0x10,0xff,0xf1,0x03],[0x10,0xff,0xf1,0x45]]};
+const DEF_URL='https://claude.ai/artifact/Sm7b43PYQJ44gtQS8FVXm8';
+
+/* ---- settings ---- */
+const ls={get(k,d){try{const v=localStorage.getItem('pechat.'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('pechat.'+k,v)}catch(e){}}};
+for(const id of ['variant','density','head','hmm']){const el=$('#'+id);el.value=ls.get(id,el.value);el.addEventListener('change',()=>{ls.set(id,el.value);if(id==='head'||id==='hmm')draw()})}
+
+/* ---- log ---- */
+const L=[];
+function log(m){const t=new Date().toLocaleTimeString('ru');L.push(t+'  '+m);$('#log').textContent=L.slice(-300).join('\n')}
+function say(m,cls){const e=$('#msg');e.textContent=m;e.className='msg'+(cls?' '+cls:'');e.hidden=false}
+$('#copy').addEventListener('click',()=>{navigator.clipboard.writeText(L.join('\n')).then(()=>say('Журнал скопирован — вставьте его в чат с Claude.'),()=>say('Не получилось скопировать — сделайте скриншот журнала.'))});
+
+/* ---- stickers from the link: #j=<base64url(JSON)> ---- */
+function parseLink(){
+ const h=new URLSearchParams(location.hash.slice(1)),j=h.get('j');
+ if(!j)return null;
+ try{const b=atob(j.replace(/-/g,'+').replace(/_/g,'/')),u=new Uint8Array([...b].map(c=>c.charCodeAt(0)));return JSON.parse(new TextDecoder().decode(u))}catch(e){log('Ссылка повреждена: '+e.message);return null}
+}
+let job=parseLink();
+const test=!job||!Array.isArray(job.s)||!job.s.length;
+if(test){const d=new Date();job={s:[[0,'Тестовый стикер',d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')]]}}
+if(job.h)$('#hmm').value=job.h;
+const url=(job.u||DEF_URL).replace(/#.*$/,'');
+
+/* ---- sticker drawing (same layout as the storage page) ---- */
+const F='"Golos Text",Roboto,Arial,sans-serif';
+function fit(x,t,w,max,wt){let s=max;for(;s>8;s--){x.font=`${wt} ${s}px ${F}`;if(x.measureText(t).width<=w)break}return s}
+function wrap(x,t,w){const ws=t.split(/\s+/).filter(Boolean),ls=[];let cur='';for(const wd of ws){const tr=cur?cur+' '+wd:wd;if(!cur||x.measureText(tr).width<=w)cur=tr;else{ls.push(cur);cur=wd}}if(cur)ls.push(cur);return ls}
+function drawName(x,t,ox,oy,w,h){
+ for(let s=Math.floor(h*.62);s>=11;s--){x.font=`700 ${s}px ${F}`;const ls=wrap(x,t,w),lh=Math.round(s*1.1);if(ls.length*lh<=h&&ls.every(l=>x.measureText(l).width<=w)){const top=oy+Math.floor((h-ls.length*lh)/2);ls.forEach((l,i)=>x.fillText(l,ox,top+i*lh));return}}
+ x.font=`700 11px ${F}`;wrap(x,t,w).slice(0,Math.max(1,Math.floor(h/12))).forEach((l,i)=>{while(l.length>1&&x.measureText(l).width>w)l=l.slice(0,-1);x.fillText(l,ox,oy+i*12)});
+}
+function sticker([n,name,froze]){
+ const W=+$('#head').value||384,H=Math.round((+$('#hmm').value||30)*8),m=12,g=8;
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.textBaseline='top';
+ const qs=Math.max(40,Math.min(H-2*m-g-Math.round(H*.3),Math.round(W*.55)));
+ try{const qr=qrcode(0,'M');qr.addData(url+'#f-'+String(n).padStart(4,'0'));qr.make();const N=qr.getModuleCount(),cell=Math.max(1,Math.floor(qs/N)),o=Math.floor((qs-cell*N)/2);for(let r=0;r<N;r++)for(let k=0;k<N;k++)if(qr.isDark(r,k))x.fillRect(m+o+k*cell,m+o+r*cell,cell,cell)}catch(e){log('QR: '+e.message)}
+ const rx=m+qs+g,rw=W-rx-m,nt='№'+n,dt=froze?String(froze).slice(5,7)+'.'+String(froze).slice(0,4):'';
+ const f1=fit(x,nt,rw,Math.round(qs*.4),700);x.font=`700 ${f1}px ${F}`;x.fillText(nt,rx,m);
+ const f2=fit(x,dt,rw,Math.round(qs*.24),600);x.font=`600 ${f2}px ${F}`;x.fillText(dt,rx,m+Math.round(f1*1.15)+4);
+ drawName(x,String(name||''),m,m+qs+g,W-2*m,H-2*m-qs-g);
+ const im=x.getImageData(0,0,W,H),p=im.data;for(let i=0;i<p.length;i+=4){const v=(p[i]+p[i+1]+p[i+2])/3<150?0:255;p[i]=p[i+1]=p[i+2]=v;p[i+3]=255}x.putImageData(im,0,0);
+ return c;
+}
+let canvases=[];
+function draw(){
+ canvases=job.s.map(sticker);
+ $('#stk').innerHTML='';
+ canvases.forEach((c,i)=>{const f=document.createElement('figure'),img=document.createElement('img'),cap=document.createElement('figcaption');img.src=c.toDataURL();img.alt='Стикер';const s=job.s[i];f.append(img);if(test){cap.textContent='Тестовая этикетка — для проверки принтера';f.append(cap)};$('#stk').append(f)});
+ $('#go').textContent=canvases.length>1?`Печать (${canvases.length})`:'Печать';
+}
+function raster(c){
+ const W=c.width,H=c.height,bpr=Math.ceil(W/8),d=c.getContext('2d').getImageData(0,0,W,H).data,out=new Uint8Array(bpr*H);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(d[i]<128)out[y*bpr+(x>>3)]|=0x80>>(x&7)}
+ return {bpr,H,out};
+}
+
+/* ---- Bluetooth ---- */
+let dev=null,wr=null,nt=null,buf=[],waiter=null,chunk=180;
+function status(on,t){$('#dot').className='dot'+(on?' on':'');$('#stText').textContent=t}
+function onNotify(e){const v=new Uint8Array(e.target.value.buffer);buf.push(...v);if(waiter){const w=waiter;waiter=null;setTimeout(w,80)}}
+async function pick(){
+ const all=[...new Set([...PAIRS.map(p=>p[0]),...EXTRA])];
+ if(navigator.bluetooth.getDevices){try{const id=ls.get('dev','');if(id){const list=await navigator.bluetooth.getDevices(),d=list.find(x=>x.id===id);if(d){log('Использую сохранённый принтер: '+(d.name||d.id));return d}}}catch(e){log('getDevices: '+e.message)}}
+ const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:all});
+ ls.set('dev',d.id);return d;
+}
+async function connect(){
+ if(dev&&dev.gatt.connected&&wr)return;
+ if(!navigator.bluetooth)throw new Error('В этом браузере нет Bluetooth. Откройте страницу в Chrome на Android.');
+ status(false,'Подключаюсь…');
+ dev=await pick();
+ dev.addEventListener('gattserverdisconnected',()=>{status(false,'Принтер отключился');wr=null;log('Отключено')},{once:true});
+ log('Устройство: '+(dev.name||'(без имени)'));
+ let srv;
+ for(let i=0;i<3;i++){try{srv=await dev.gatt.connect();break}catch(e){log('Подключение, попытка '+(i+1)+': '+e.message);if(i===2)throw e;await sleep(800)}}
+ const svcs=await srv.getPrimaryServices();
+ for(const s of svcs){let cs=[];try{cs=await s.getCharacteristics()}catch(e){}log('Сервис '+s.uuid+': '+cs.map(c=>c.uuid.slice(4,8)+'['+Object.entries(c.properties).filter(([,v])=>v===true).map(([k])=>k).join('/')+']').join(', '))}
+ for(const [s,w,n] of PAIRS){const sv=svcs.find(x=>x.uuid===s);if(!sv)continue;try{wr=await sv.getCharacteristic(w);nt=await sv.getCharacteristic(n);await nt.startNotifications();nt.addEventListener('characteristicvaluechanged',onNotify);log('Канал печати: '+s);break}catch(e){log('Сервис '+s+' не подошёл: '+e.message);wr=null}}
+ if(!wr)throw new Error('Не нашёл канал печати у этого устройства. Скопируйте журнал и отправьте Claude.');
+ status(true,'Подключён: '+(dev.name||'принтер'));
+}
+async function write(bytes){
+ const u=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
+ for(let i=0;i<u.length;){
+  const part=u.slice(i,i+chunk);
+  try{if(wr.writeValueWithoutResponse&&(wr.properties.writeWithoutResponse))await wr.writeValueWithoutResponse(part);else await wr.writeValue(part);i+=part.length;if(u.length>chunk)await sleep(20)}
+  catch(e){if(chunk>20){chunk=20;log('Уменьшаю размер пакета до 20 байт ('+e.message+')');continue}throw e}
+ }
+}
+async function ask(bytes,timeout=2000){
+ buf=[];const p=new Promise(r=>{waiter=r;setTimeout(()=>{if(waiter===r){waiter=null;r()}},timeout)});
+ await write(bytes);await p;const r=new Uint8Array(buf);buf=[];return r;
+}
+const show=r=>{if(!r.length)return '(нет ответа)';const t=[...r].every(b=>b>=32&&b<127||b===10||b===13)?'  «'+new TextDecoder().decode(r).trim()+'»':'';return hex(r)+t};
+
+async function printOne(c,i,total){
+ const [enable,stop]=VAR[$('#variant').value],dens=+$('#density').value;
+ const {bpr,H,out}=raster(c);
+ log(`— Стикер ${i+1}/${total}: ${bpr*8}×${H}, протокол ${$('#variant').value}`);
+ log('статус: '+show(await ask([0x10,0xff,0x40])));
+ log('плотность: '+show(await ask([0x10,0xff,0x10,0x00,dens])));
+ await sleep(100);
+ log('тип бумаги (с зазором): '+show(await ask([0x10,0xff,0x84,0x00])));
+ await write(new Uint8Array(12));await sleep(50);
+ await write(enable);await sleep(50);
+ const head=[0x1d,0x76,0x30,0x00,bpr&255,bpr>>8,H&255,H>>8],all=new Uint8Array(head.length+out.length);all.set(head);all.set(out,head.length);
+ await write(all);await sleep(500);
+ await write([0x1d,0x0c]);await sleep(300);
+ const r=await ask(stop,60000);log('завершение: '+show(r));
+ return r.length&&(r[0]===0xaa||new TextDecoder().decode(r).startsWith('OK'));
+}
+let busy=false;
+$('#go').addEventListener('click',async()=>{
+ if(busy)return;busy=true;$('#go').disabled=true;
+ try{
+  await connect();
+  let ok=0;
+  for(let i=0;i<canvases.length;i++){say(`Печатаю ${i+1} из ${canvases.length}…`);if(await printOne(canvases[i],i,canvases.length))ok++;await sleep(400)}
+  if(ok===canvases.length)say(canvases.length>1?`Готово: напечатано ${ok} ${pl(ok,'стикер','стикера','стикеров')}.`:'Готово, стикер напечатан.','ok');
+  else say('Принтер не подтвердил печать. Если этикетка не вышла — в «Настройках» переключите протокол на другой и нажмите «Печать» ещё раз. Если не помогло — скопируйте журнал и отправьте Claude.','bad');
+ }catch(e){log('Ошибка: '+e.name+': '+e.message);say(e.name==='NotFoundError'?'Принтер не выбран.':'Ошибка: '+e.message,'bad')}
+ finally{busy=false;$('#go').disabled=false}
+});
+$('#diag').addEventListener('click',async()=>{
+ if(busy)return;busy=true;
+ try{
+  await connect();$('#logBox').open=true;
+  for(const [name,cmd] of [['модель',[0x10,0xff,0x20,0xf0]],['прошивка',[0x10,0xff,0x20,0xf1]],['серийный №',[0x10,0xff,0x20,0xf2]],['батарея',[0x10,0xff,0x50,0xf1]],['статус',[0x10,0xff,0x40]],['плотность',[0x10,0xff,0x11]],['вся информация',[0x10,0xff,0x70]]])log(name+' ('+hex(cmd)+'): '+show(await ask(cmd)));
+  say('Проверка закончена. Скопируйте журнал (ниже) и отправьте Claude.','ok');
+ }catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
+ finally{busy=false}
+});
+$('#forget').addEventListener('click',()=>{ls.set('dev','');try{dev&&dev.gatt.connected&&dev.gatt.disconnect()}catch(e){}dev=null;wr=null;status(false,'Принтер не подключён');say('Готово. При следующей печати Chrome снова покажет список устройств.')});
+
+draw();
+if(document.fonts&&document.fonts.load)document.fonts.load('700 20px "Golos Text"').then(draw,()=>{});
+if(!navigator.bluetooth)say('Этот браузер не умеет работать с Bluetooth. Откройте ссылку в Chrome на Android (на iPhone такое не работает).','bad');
+}
+</script>
+</body>
+</html>
