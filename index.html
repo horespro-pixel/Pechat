@@ -28,6 +28,7 @@ button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:52px;p
 .go{width:100%;background:var(--ice);color:#fff;font-size:19px;margin:18px 0 10px}
 .go:disabled{opacity:.6}
 .sec{width:100%;background:transparent;color:var(--ink);border:1px solid var(--line)}
+a.sec{display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:14px;min-height:52px;font-weight:600;margin-bottom:8px}
 .msg{padding:12px 14px;border-radius:12px;background:var(--card);margin:10px 0;font-size:15px}
 .msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
 details{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
@@ -45,7 +46,8 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
  <div class="stk" id="stk"></div>
  <button class="go" id="go">Печать</button>
  <div class="msg" id="msg" hidden></div>
- <button class="sec" id="seek">Найти начало этикетки</button>
+ <a class="sec store" id="store" href="#">Открыть склад</a>
+ <button class="sec" style="margin-top:8px" id="seek">Найти начало этикетки</button>
  <button class="sec" id="diag" style="margin-top:8px">Проверить принтер</button>
  <p class="hint">Откройте эту страницу в Chrome. При первой печати Chrome покажет список устройств — выберите свой принтер. Приложение FlashLabel на телефоне должно быть закрыто, иначе принтер занят.</p>
  <details id="set">
@@ -250,6 +252,7 @@ $('#ruler').addEventListener('click',async()=>{
 });
 $('#forget').addEventListener('click',()=>{ls.set('dev','');try{dev&&dev.gatt.connected&&dev.gatt.disconnect()}catch(e){}dev=null;wr=null;status(false,'Принтер не подключён');say('Готово. При следующей печати Chrome снова покажет список устройств.')});
 
+$('#store').href=url+(!test&&job.s.length===1?'#f-'+String(job.s[0][0]).padStart(4,'0'):'');
 draw();
 if(document.fonts&&document.fonts.load)document.fonts.load('700 20px "Golos Text"').then(draw,()=>{});
 if(!navigator.bluetooth)say('Этот браузер не умеет работать с Bluetooth. Откройте ссылку в Chrome на Android (на iPhone такое не работает).','bad');
