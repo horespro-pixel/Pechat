@@ -70,7 +70,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 20</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 21</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -108,7 +108,10 @@ function parseLink(){
  try{const b=atob(j.replace(/-/g,'+').replace(/_/g,'/')),u=new Uint8Array([...b].map(c=>c.charCodeAt(0)));return JSON.parse(new TextDecoder().decode(u))}catch(e){log('Ссылка повреждена: '+e.message);return null}
 }
 let job=parseLink();
-const test=!job||!Array.isArray(job.s)||!job.s.length;
+// a link that carries data but cannot be read must not fall back to the test sticker
+const broken=/(^|[#&])j=/.test(location.hash)&&(!job||!Array.isArray(job.s)||!job.s.length);
+const test=!broken&&(!job||!Array.isArray(job.s)||!job.s.length);
+if(broken)job={s:[]};
 if(test){const d=new Date();job={s:[[0,'Тестовый стикер',d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')]]}}
 if(job.h)$('#hmm').value=job.h;
 if(job.w)$('#lwmm').value=job.w;
@@ -170,7 +173,7 @@ function draw(){
  canvases=job.s.map(sticker);
  $('#stk').innerHTML='';
  canvases.forEach((c,i)=>{const f=document.createElement('figure'),img=document.createElement('img'),cap=document.createElement('figcaption');img.src=c.toDataURL();img.alt='Стикер';const s=job.s[i];f.append(img);if(test){cap.textContent='Тестовая этикетка — для проверки принтера';f.append(cap)};$('#stk').append(f)});
- $('#go').textContent=canvases.length>1?`Печать (${canvases.length})`:'Печать';
+ $('#go').textContent=broken?'Ссылка повреждена':canvases.length>1?`Печать (${canvases.length})`:'Печать';
 }
 function raster(c){
  const W=c.width,H=c.height,bpr=Math.ceil(W/8),d=c.getContext('2d').getImageData(0,0,W,H).data,out=new Uint8Array(bpr*H);
@@ -324,6 +327,7 @@ $('#store').href=url+(!test&&job.s.length===1?'#'+((KIND[String(job.s[0][4]||'F'
 $('#batch').checked=ls.get('batch','1')==='1';$('#batch').addEventListener('change',()=>ls.set('batch',$('#batch').checked?'1':'0'));
 {const last=+ls.get('lastPrint','0');$('#manual').checked=!(Date.now()-last<15*60*1000)}
 draw();
+if(broken){$('#go').disabled=true;$('#go').textContent='Ссылка повреждена';say('Ссылка повреждена — стикер не прочитать. Попросите Claude прислать ссылку заново или нажмите «Печать стикера» в карточке продукта на складе.','bad')}
 if(document.fonts&&document.fonts.load)document.fonts.load('700 20px "Golos Text"').then(draw,()=>{});
 if(!navigator.bluetooth)say('Этот браузер не умеет работать с Bluetooth. Откройте ссылку в Chrome на Android (на iPhone такое не работает).','bad');
 }
