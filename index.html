@@ -61,14 +61,16 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
   </div>
   <div class="row"><label>Откат перед печатью<select id="rev4"><option value="back" selected>Включён</option><option value="off">Выключен</option></select></label><label>Откат (подбор)<input type="number" id="revmm4" min="0.5" max="15" step="0.5" value="3.5"></label></div>
   <div class="row"><label>Сдвиг вниз, мм<input type="number" id="padmm" min="0" max="20" step="0.25" value="7.25"></label><label>Сдвиг вправо, мм<input type="number" id="xmm" min="-6" max="6" step="0.5" value="1.5"></label></div>
-  <div class="row"><label>Подача после печати, мм<input type="number" id="feedmm" min="0" max="30" step="0.5" value="9"></label></div>
+  <div class="row"><label>Подача после печати, мм<input type="number" id="feedmm" min="0" max="30" step="0.5" value="9"></label><label>Отступ в пачке, мм<input type="number" id="gapmm" min="0" max="10" step="0.25" value="0"></label></div>
+  <label class="chk"><input type="checkbox" id="batch" checked> Несколько стикеров — одним заданием, без возврата ленты</label>
+  <p class="hint">Снимите эту галочку, если в пачке стикеры съезжают: тогда каждый стикер печатается отдельно (лента ходит туда-сюда, но точно). «Отступ в пачке» — если второй и следующие стикеры начинаются чуть выше начала этикетки, прибавьте.</p>
   <p class="hint">Сдвиг вниз точный (8 строк = 1 мм): верх обрезан на N мм — прибавьте N. Верх стикера обрезан — уменьшите число отката на 0.5. Сверху лишнее пустое место — увеличьте на 0.5. Число запоминается.</p>
   <div class="row"><label>Ширина этикетки, мм<input type="number" id="lwmm" min="15" max="100" step="1" value="41"></label><label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label></div>
   <button class="sec" id="ruler">Напечатать разметку для подгонки</button>
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 19</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 20</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -91,7 +93,7 @@ const DEF_URL='https://claude.ai/artifact/Sm7b43PYQJ44gtQS8FVXm8';
 
 /* ---- settings ---- */
 const ls={get(k,d){try{const v=localStorage.getItem('pechat.'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('pechat.'+k,v)}catch(e){}}};
-for(const id of ['variant','density','head','hmm','lwmm','rev4','revmm4','padmm','xmm','feedmm']){const el=$('#'+id);el.value=ls.get(id,el.value);el.addEventListener('change',()=>{ls.set(id,el.value);if(id==='head'||id==='hmm'||id==='lwmm'||id==='xmm')draw()})}
+for(const id of ['variant','density','head','hmm','lwmm','rev4','revmm4','padmm','xmm','feedmm','gapmm']){const el=$('#'+id);el.value=ls.get(id,el.value);el.addEventListener('change',()=>{ls.set(id,el.value);if(id==='head'||id==='hmm'||id==='lwmm'||id==='xmm')draw()})}
 
 /* ---- log ---- */
 const L=[];
@@ -258,13 +260,34 @@ async function printOne(c,i,total){
 }
 // between labels: the printer answers before the tape has physically stopped — wait, then poll status until it is idle
 async function settle(){await sleep(1500);for(let t=0;t<15;t++){const r=await ask([0x10,0xff,0x40],1500),st=r.length?r[r.length-1]:0;if(!(st&1))break;log('принтер ещё занят, жду');await sleep(400)}await sleep(500)}
+// one job for the whole batch: reverse once, labels back to back (form feed aligns each next label), push out to the tear bar only after the last
+async function printBatch(list){
+ const [enable,stop]=VAR[$('#variant').value],dens=$('#density').value,manual=$('#manual').checked,gap=+$('#gapmm').value||0;
+ log(`— Пачка из ${list.length} без возврата ленты, протокол ${$('#variant').value}`);
+ log('статус: '+show(await ask([0x10,0xff,0x40])));
+ if(ls.get('sentDensity','')!==dens){log('плотность: '+show(await ask([0x10,0xff,0x10,0x00,+dens])));ls.set('sentDensity',dens);await sleep(100)}
+ await write(new Uint8Array(12));await sleep(50);
+ await write(enable);await sleep(50);
+ if($('#rev4').value==='back'){const mm=Math.max(0.5,Math.min(15,+$('#revmm4').value||5)),rb=[0x1f,0x11,0x11,Math.round(mm*8)];await write(rb);log('откат '+mm+' мм: '+hex(rb));await sleep(600)}
+ for(let i=0;i<list.length;i++){
+  say(`Печатаю ${i+1} из ${list.length}…`);
+  const padmm=i===0?(+$('#padmm').value||0)+(manual?0:(+$('#feedmm').value||0)):gap,pad=Math.max(0,Math.round(padmm*8)),r0=raster(list[i]),bpr=r0.bpr,H=r0.H+pad,out=new Uint8Array(bpr*H);out.set(r0.out,pad*bpr);
+  const head=[0x1d,0x76,0x30,0x00,bpr&255,bpr>>8,H&255,H>>8],all=new Uint8Array(head.length+out.length);all.set(head);all.set(out,head.length);
+  sent=0;await write(all);log(`стикер ${i+1}: сдвиг вниз ${padmm} мм, отправлено ${sent} байт`);
+  await sleep(400);await write([0x1d,0x0c]);await sleep(400);
+ }
+ const fd=Math.round((+$('#feedmm').value||0)*8);if(fd>0){const fb=[0x1b,0x4a,Math.min(255,fd)];await write(fb);log('подача после печати: '+hex(fb));await sleep(300)}
+ const r=await ask(stop,60000);log('завершение: '+show(r));
+ return r.length&&(r[0]===0xaa||new TextDecoder().decode(r).startsWith('OK'));
+}
 let busy=false;
 $('#go').addEventListener('click',async()=>{
  if(busy)return;busy=true;$('#go').disabled=true;
  try{
   await connect();
   let ok=0;
-  for(let i=0;i<canvases.length;i++){say(`Печатаю ${i+1} из ${canvases.length}…`);if(await printOne(canvases[i],i,canvases.length))ok++;if(i<canvases.length-1)await settle()}
+  if(canvases.length>1&&$('#batch').checked){if(await printBatch(canvases))ok=canvases.length}
+  else for(let i=0;i<canvases.length;i++){say(`Печатаю ${i+1} из ${canvases.length}…`);if(await printOne(canvases[i],i,canvases.length))ok++;if(i<canvases.length-1)await settle()}
   ls.set('lastPrint',String(Date.now()));$('#manual').checked=false;
   if(ok===canvases.length)say(canvases.length>1?`Готово: напечатано ${ok} ${pl(ok,'стикер','стикера','стикеров')}.`:'Готово, стикер напечатан.','ok');
   else say('Принтер не подтвердил печать. Если этикетка не вышла — в «Настройках» переключите протокол на другой и нажмите «Печать» ещё раз. Если не помогло — скопируйте журнал и отправьте Claude.','bad');
@@ -298,6 +321,7 @@ $('#ruler').addEventListener('click',async()=>{
 $('#forget').addEventListener('click',()=>{ls.set('dev','');try{dev&&dev.gatt.connected&&dev.gatt.disconnect()}catch(e){}dev=null;wr=null;status(false,'Принтер не подключён');say('Готово. При следующей печати Chrome снова покажет список устройств.')});
 
 $('#store').href=url+(!test&&job.s.length===1?'#'+((KIND[String(job.s[0][4]||'F').toUpperCase()]||KIND.F)[1])+'-'+String(job.s[0][0]).padStart(4,'0'):'');
+$('#batch').checked=ls.get('batch','1')==='1';$('#batch').addEventListener('change',()=>ls.set('batch',$('#batch').checked?'1':'0'));
 {const last=+ls.get('lastPrint','0');$('#manual').checked=!(Date.now()-last<15*60*1000)}
 draw();
 if(document.fonts&&document.fonts.load)document.fonts.load('700 20px "Golos Text"').then(draw,()=>{});
