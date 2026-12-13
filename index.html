@@ -160,11 +160,18 @@ function raster(c){
 }
 
 /* ---- Bluetooth ---- */
-let dev=null,wr=null,nt=null,buf=[],waiter=null,chunk=180;
+// FF00 first: on this printer family FF03 carries flow control ("01 NN" = NN more packets allowed, "02 LL HH" = packet size).
+let dev=null,wr=null,nt=null,cr=null,buf=[],waiter=null,chunk=180,credits=0,creditMode=false,creditWait=null,pkt=0,sent=0;
 function status(on,t){$('#dot').className='dot'+(on?' on':'');$('#stText').textContent=t}
 function onNotify(e){const v=new Uint8Array(e.target.value.buffer);buf.push(...v);if(waiter){const w=waiter;waiter=null;setTimeout(w,80)}}
+function onCredit(e){
+ const v=new Uint8Array(e.target.value.buffer);
+ for(let i=0;i<v.length;){if(v[i]===1&&i+1<v.length){credits+=v[i+1];i+=2}else if(v[i]===2&&i+2<v.length){pkt=v[i+1]|(v[i+2]<<8);i+=3}else i++}
+ if(!creditMode){creditMode=true;log('Принтер управляет потоком: кредиты '+credits+(pkt?', пакет '+pkt+' байт':''))}
+ if(creditWait&&credits>0){const w=creditWait;creditWait=null;w()}
+}
 async function pick(){
- const all=[...new Set([...PAIRS.map(p=>p[0]),...EXTRA])];
+ const all=[...new Set([...PAIRS.map(p=>p[0]),UUID('ff00'),...EXTRA])];
  if(navigator.bluetooth.getDevices){try{const id=ls.get('dev','');if(id){const list=await navigator.bluetooth.getDevices(),d=list.find(x=>x.id===id);if(d){log('Использую сохранённый принтер: '+(d.name||d.id));return d}}}catch(e){log('getDevices: '+e.message)}}
  const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:all});
  ls.set('dev',d.id);return d;
@@ -174,22 +181,36 @@ async function connect(){
  if(!navigator.bluetooth)throw new Error('В этом браузере нет Bluetooth. Откройте страницу в Chrome на Android.');
  status(false,'Подключаюсь…');
  dev=await pick();
- dev.addEventListener('gattserverdisconnected',()=>{status(false,'Принтер отключился');wr=null;log('Отключено')},{once:true});
+ dev.addEventListener('gattserverdisconnected',()=>{status(false,'Принтер отключился');wr=null;creditMode=false;credits=0;log('Отключено')},{once:true});
  log('Устройство: '+(dev.name||'(без имени)'));
  let srv;
  for(let i=0;i<3;i++){try{srv=await dev.gatt.connect();break}catch(e){log('Подключение, попытка '+(i+1)+': '+e.message);if(i===2)throw e;await sleep(800)}}
  const svcs=await srv.getPrimaryServices();
  for(const s of svcs){let cs=[];try{cs=await s.getCharacteristics()}catch(e){}log('Сервис '+s.uuid+': '+cs.map(c=>c.uuid.slice(4,8)+'['+Object.entries(c.properties).filter(([,v])=>v===true).map(([k])=>k).join('/')+']').join(', '))}
- for(const [s,w,n] of PAIRS){const sv=svcs.find(x=>x.uuid===s);if(!sv)continue;try{wr=await sv.getCharacteristic(w);nt=await sv.getCharacteristic(n);await nt.startNotifications();nt.addEventListener('characteristicvaluechanged',onNotify);log('Канал печати: '+s);break}catch(e){log('Сервис '+s+' не подошёл: '+e.message);wr=null}}
+ const order=[...PAIRS].sort((a,b)=>(b[0]===UUID('ff00'))-(a[0]===UUID('ff00')));
+ for(const [s,w,n] of order){const sv=svcs.find(x=>x.uuid===s);if(!sv)continue;try{wr=await sv.getCharacteristic(w);nt=await sv.getCharacteristic(n);await nt.startNotifications();nt.addEventListener('characteristicvaluechanged',onNotify);log('Канал печати: '+s);
+   if(s===UUID('ff00')){try{cr=await sv.getCharacteristic(UUID('ff03'));cr.addEventListener('characteristicvaluechanged',onCredit);await cr.startNotifications();log('Канал управления потоком FF03 подключён')}catch(e){log('FF03 нет: '+e.message)}}
+   break}catch(e){log('Сервис '+s+' не подошёл: '+e.message);wr=null}}
  if(!wr)throw new Error('Не нашёл канал печати у этого устройства. Скопируйте журнал и отправьте Claude.');
+ if(cr&&!creditMode){for(let t=0;t<20&&!creditMode;t++)await sleep(100)}
+ if(!creditMode)log('Управления потоком нет — отправляю медленно, маленькими пакетами');
  status(true,'Подключён: '+(dev.name||'принтер'));
+}
+async function sendPacket(part){
+ if(creditMode){
+  if(credits<=0){await new Promise((res,rej)=>{creditWait=res;setTimeout(()=>{if(creditWait===res){creditWait=null;rej(new Error('Принтер перестал принимать данные (нет кредитов 30 с)'))}},30000)})}
+  credits--;
+ }
+ if(wr.writeValueWithoutResponse&&wr.properties.writeWithoutResponse)await wr.writeValueWithoutResponse(part);else await wr.writeValue(part);
+ sent+=part.length;
 }
 async function write(bytes){
  const u=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
+ const size=()=>creditMode?Math.min(pkt||chunk,chunk):Math.min(chunk,120);
  for(let i=0;i<u.length;){
-  const part=u.slice(i,i+chunk);
-  try{if(wr.writeValueWithoutResponse&&(wr.properties.writeWithoutResponse))await wr.writeValueWithoutResponse(part);else await wr.writeValue(part);i+=part.length;if(u.length>chunk)await sleep(20)}
-  catch(e){if(chunk>20){chunk=20;log('Уменьшаю размер пакета до 20 байт ('+e.message+')');continue}throw e}
+  const part=u.slice(i,i+size());
+  try{await sendPacket(part);i+=part.length;if(!creditMode&&u.length>part.length)await sleep(25)}
+  catch(e){if(/кредитов/.test(e.message))throw e;if(chunk>20){chunk=20;log('Уменьшаю размер пакета до 20 байт ('+e.message+')');continue}throw e}
  }
 }
 async function ask(bytes,timeout=2000){
@@ -199,17 +220,17 @@ async function ask(bytes,timeout=2000){
 const show=r=>{if(!r.length)return '(нет ответа)';const t=[...r].every(b=>b>=32&&b<127||b===10||b===13)?'  «'+new TextDecoder().decode(r).trim()+'»':'';return hex(r)+t};
 
 async function printOne(c,i,total){
- const [enable,stop]=VAR[$('#variant').value],dens=+$('#density').value;
+ const [enable,stop]=VAR[$('#variant').value],dens=$('#density').value;
  const {bpr,H,out}=raster(c);
  log(`— Стикер ${i+1}/${total}: ${bpr*8}×${H}, протокол ${$('#variant').value}`);
  log('статус: '+show(await ask([0x10,0xff,0x40])));
- log('плотность: '+show(await ask([0x10,0xff,0x10,0x00,dens])));
- await sleep(100);
- log('тип бумаги (с зазором): '+show(await ask([0x10,0xff,0x84,0x00])));
+ if(ls.get('sentDensity','')!==dens){log('плотность: '+show(await ask([0x10,0xff,0x10,0x00,+dens])));ls.set('sentDensity',dens);await sleep(100)}
  await write(new Uint8Array(12));await sleep(50);
  await write(enable);await sleep(50);
  const head=[0x1d,0x76,0x30,0x00,bpr&255,bpr>>8,H&255,H>>8],all=new Uint8Array(head.length+out.length);all.set(head);all.set(out,head.length);
- await write(all);await sleep(500);
+ sent=0;const t0=performance.now();
+ await write(all);log(`отправлено ${sent} из ${all.length} байт за ${Math.round(performance.now()-t0)} мс`+(creditMode?', кредитов осталось '+credits:''));
+ await sleep(500);
  await write([0x1d,0x0c]);await sleep(300);
  const r=await ask(stop,60000);log('завершение: '+show(r));
  return r.length&&(r[0]===0xaa||new TextDecoder().decode(r).startsWith('OK'));
