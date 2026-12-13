@@ -58,13 +58,14 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
    <label>Ширина печати, точек<input type="number" id="head" min="96" max="832" step="8" value="384"></label>
   </div>
   <div class="row"><label>Откат перед печатью<select id="rev4"><option value="back" selected>Включён</option><option value="off">Выключен</option></select></label><label>Откат (подбор)<input type="number" id="revmm4" min="0.5" max="15" step="0.5" value="5"></label></div>
-  <p class="hint">Верх стикера обрезан — уменьшите число на 0.5. Сверху лишнее пустое место — увеличьте на 0.5. Число запоминается.</p>
+  <div class="row"><label>Сдвиг вниз, мм<input type="number" id="padmm" min="0" max="20" step="0.25" value="0"></label></div>
+  <p class="hint">Сдвиг вниз точный (8 строк = 1 мм): верх обрезан на N мм — прибавьте N. Верх стикера обрезан — уменьшите число отката на 0.5. Сверху лишнее пустое место — увеличьте на 0.5. Число запоминается.</p>
   <div class="row"><label>Ширина этикетки, мм<input type="number" id="lwmm" min="15" max="100" step="1" value="44"></label><label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label></div>
   <button class="sec" id="ruler">Напечатать разметку для подгонки</button>
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 14</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 15</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -87,7 +88,7 @@ const DEF_URL='https://claude.ai/artifact/Sm7b43PYQJ44gtQS8FVXm8';
 
 /* ---- settings ---- */
 const ls={get(k,d){try{const v=localStorage.getItem('pechat.'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('pechat.'+k,v)}catch(e){}}};
-for(const id of ['variant','density','head','hmm','lwmm','rev4','revmm4']){const el=$('#'+id);el.value=ls.get(id,el.value);el.addEventListener('change',()=>{ls.set(id,el.value);if(id==='head'||id==='hmm'||id==='lwmm')draw()})}
+for(const id of ['variant','density','head','hmm','lwmm','rev4','revmm4','padmm']){const el=$('#'+id);el.value=ls.get(id,el.value);el.addEventListener('change',()=>{ls.set(id,el.value);if(id==='head'||id==='hmm'||id==='lwmm')draw()})}
 
 /* ---- log ---- */
 const L=[];
@@ -107,6 +108,7 @@ if(test){const d=new Date();job={s:[[0,'Тестовый стикер',d.getFull
 if(job.h)$('#hmm').value=job.h;
 if(job.w)$('#lwmm').value=job.w;
 if(job.r!=null){$('#revmm4').value=job.r;ls.set('revmm4',String(job.r))}
+if(job.p!=null){$('#padmm').value=job.p;ls.set('padmm',String(job.p))}
 const url=(job.u||DEF_URL).replace(/#.*$/,'');
 
 /* ---- sticker drawing (same layout as the storage page) ---- */
@@ -225,7 +227,8 @@ const show=r=>{if(!r.length)return '(нет ответа)';const t=[...r].every(
 
 async function printOne(c,i,total){
  const [enable,stop]=VAR[$('#variant').value],dens=$('#density').value;
- const {bpr,H,out}=raster(c);
+ const r0=raster(c),pad=Math.max(0,Math.round((+$('#padmm').value||0)*8)),bpr=r0.bpr,H=r0.H+pad,out=new Uint8Array(bpr*H);out.set(r0.out,pad*bpr);
+ if(pad)log('сдвиг вниз: '+pad+' строк ('+(pad/8)+' мм)');
  log(`— Стикер ${i+1}/${total}: ${bpr*8}×${H}, протокол ${$('#variant').value}`);
  log('статус: '+show(await ask([0x10,0xff,0x40])));
  if(ls.get('sentDensity','')!==dens){log('плотность: '+show(await ask([0x10,0xff,0x10,0x00,+dens])));ls.set('sentDensity',dens);await sleep(100)}
