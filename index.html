@@ -45,9 +45,8 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
  <div class="stk" id="stk"></div>
  <button class="go" id="go">Печать</button>
  <div class="msg" id="msg" hidden></div>
- <button class="sec" id="feed">Выровнять ленту</button>
- <button class="sec" id="diag" style="margin-top:8px">Проверить принтер</button>
- <p class="hint">Откройте эту страницу в Chrome. При первой печати Chrome покажет список устройств — выберите свой принтер. Приложение FlashLabel на телефоне должно быть закрыто, иначе принтер занят. Если первая этикетка печатается со сдвигом (разрезается на две), нажмите «Выровнять ленту» — принтер прогонит ленту до начала следующей этикетки.</p>
+ <button class="sec" id="diag">Проверить принтер</button>
+ <p class="hint">Откройте эту страницу в Chrome. При первой печати Chrome покажет список устройств — выберите свой принтер. Приложение FlashLabel на телефоне должно быть закрыто, иначе принтер занят.</p>
  <details id="set">
   <summary>Настройки</summary>
   <label>Протокол принтера<select id="variant"><option value="aiyin">A — AiYin (по умолчанию)</option><option value="base">B — Lujiang / LuckP</option></select></label>
@@ -56,6 +55,8 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
    <label>Ширина печати, точек<input type="number" id="head" min="96" max="832" step="8" value="384"></label>
   </div>
   <div class="row"><label>Ширина этикетки, мм<input type="number" id="lwmm" min="15" max="100" step="1" value="40"></label><label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label></div>
+  <button class="sec" id="feed">Прогнать одну этикетку</button>
+  <p class="hint">Только если печать съехала и стикер разрезало на две этикетки (обычно после печати из FlashLabel). Если лента стоит ровно, выйдет одна пустая этикетка.</p>
   <button class="sec" id="ruler">Напечатать разметку для подгонки</button>
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
@@ -235,7 +236,7 @@ $('#diag').addEventListener('click',async()=>{
 });
 $('#feed').addEventListener('click',async()=>{
  if(busy)return;busy=true;
- try{await connect();const [enable,stop]=VAR[$('#variant').value];await write(new Uint8Array(12));await sleep(50);await write(enable);await sleep(50);await write([0x1d,0x0c]);await sleep(300);log('выравнивание: '+show(await ask(stop,15000)));say('Лента выровнена по началу этикетки.','ok')}
+ try{await connect();const [enable,stop]=VAR[$('#variant').value];await write(new Uint8Array(12));await sleep(50);await write(enable);await sleep(50);await write([0x1d,0x0c]);await sleep(300);log('выравнивание: '+show(await ask(stop,15000)));say('Готово: лента стоит в начале следующей этикетки.','ok')}
  catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
  finally{busy=false}
 });
