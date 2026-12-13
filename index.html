@@ -57,15 +57,16 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
    <label>Плотность печати<select id="density"><option value="0">Светлее</option><option value="1" selected>Обычная</option><option value="2">Темнее</option></select></label>
    <label>Ширина печати, точек<input type="number" id="head" min="96" max="832" step="8" value="384"></label>
   </div>
-  <div class="row"><label>Откат перед печатью<select id="rev4"><option value="back" selected>Включён</option><option value="off">Выключен</option></select></label><label>Откат (подбор)<input type="number" id="revmm4" min="0.5" max="15" step="0.5" value="5"></label></div>
-  <div class="row"><label>Сдвиг вниз, мм<input type="number" id="padmm" min="0" max="20" step="0.25" value="0"></label></div>
+  <div class="row"><label>Откат перед печатью<select id="rev4"><option value="back" selected>Включён</option><option value="off">Выключен</option></select></label><label>Откат (подбор)<input type="number" id="revmm4" min="0.5" max="15" step="0.5" value="3.5"></label></div>
+  <div class="row"><label>Сдвиг вниз, мм<input type="number" id="padmm" min="0" max="20" step="0.25" value="7.25"></label><label>Сдвиг вправо, мм<input type="number" id="xmm" min="-6" max="6" step="0.5" value="1.5"></label></div>
+  <div class="row"><label>Подача после печати, мм<input type="number" id="feedmm" min="0" max="30" step="0.5" value="9"></label></div>
   <p class="hint">Сдвиг вниз точный (8 строк = 1 мм): верх обрезан на N мм — прибавьте N. Верх стикера обрезан — уменьшите число отката на 0.5. Сверху лишнее пустое место — увеличьте на 0.5. Число запоминается.</p>
-  <div class="row"><label>Ширина этикетки, мм<input type="number" id="lwmm" min="15" max="100" step="1" value="44"></label><label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label></div>
+  <div class="row"><label>Ширина этикетки, мм<input type="number" id="lwmm" min="15" max="100" step="1" value="41"></label><label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label></div>
   <button class="sec" id="ruler">Напечатать разметку для подгонки</button>
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 15</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 16</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -88,7 +89,7 @@ const DEF_URL='https://claude.ai/artifact/Sm7b43PYQJ44gtQS8FVXm8';
 
 /* ---- settings ---- */
 const ls={get(k,d){try{const v=localStorage.getItem('pechat.'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('pechat.'+k,v)}catch(e){}}};
-for(const id of ['variant','density','head','hmm','lwmm','rev4','revmm4','padmm']){const el=$('#'+id);el.value=ls.get(id,el.value);el.addEventListener('change',()=>{ls.set(id,el.value);if(id==='head'||id==='hmm'||id==='lwmm')draw()})}
+for(const id of ['variant','density','head','hmm','lwmm','rev4','revmm4','padmm','xmm','feedmm']){const el=$('#'+id);el.value=ls.get(id,el.value);el.addEventListener('change',()=>{ls.set(id,el.value);if(id==='head'||id==='hmm'||id==='lwmm'||id==='xmm')draw()})}
 
 /* ---- log ---- */
 const L=[];
@@ -109,6 +110,8 @@ if(job.h)$('#hmm').value=job.h;
 if(job.w)$('#lwmm').value=job.w;
 if(job.r!=null){$('#revmm4').value=job.r;ls.set('revmm4',String(job.r))}
 if(job.p!=null){$('#padmm').value=job.p;ls.set('padmm',String(job.p))}
+if(job.x!=null){$('#xmm').value=job.x;ls.set('xmm',String(job.x))}
+if(job.f!=null){$('#feedmm').value=job.f;ls.set('feedmm',String(job.f))}
 const url=(job.u||DEF_URL).replace(/#.*$/,'');
 
 /* ---- sticker drawing (same layout as the storage page) ---- */
@@ -140,7 +143,8 @@ function sticker(item){
  const HEAD=+$('#head').value||384,H=Math.round((+$('#hmm').value||30)*8),LW=Math.min(HEAD,Math.round((+$('#lwmm').value||40)*8));
  const c=document.createElement('canvas');c.width=HEAD;c.height=H;const x=c.getContext('2d');
  x.fillStyle='#fff';x.fillRect(0,0,HEAD,H);
- drawLayout(x,Math.floor((HEAD-LW)/2),0,LW,H,item);bw(x,HEAD,H);
+ const X0=Math.max(0,Math.min(HEAD-LW,Math.floor((HEAD-LW)/2)+Math.round((+$('#xmm').value||0)*8)));
+ drawLayout(x,X0,0,LW,H,item);bw(x,HEAD,H);
  return c;
 }
 // calibration label: mm ticks across the width (top) and down the middle
@@ -240,6 +244,7 @@ async function printOne(c,i,total){
  await write(all);log(`отправлено ${sent} из ${all.length} байт за ${Math.round(performance.now()-t0)} мс`+(creditMode?', кредитов осталось '+credits:''));
  await sleep(500);
  await write([0x1d,0x0c]);await sleep(300);
+ const fd=Math.round((+$('#feedmm').value||0)*8);if(fd>0){const fb=[0x1b,0x4a,Math.min(255,fd)];await write(fb);log('подача после печати: '+hex(fb));await sleep(300)}
  const r=await ask(stop,60000);log('завершение: '+show(r));
  return r.length&&(r[0]===0xaa||new TextDecoder().decode(r).startsWith('OK'));
 }
