@@ -57,8 +57,8 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
    <label>Плотность печати<select id="density"><option value="0">Светлее</option><option value="1" selected>Обычная</option><option value="2">Темнее</option></select></label>
    <label>Ширина печати, точек<input type="number" id="head" min="96" max="832" step="8" value="384"></label>
   </div>
-  <div class="row"><label>Откат перед печатью<select id="rev4"><option value="back" selected>Включён</option><option value="off">Выключен</option></select></label><label>Откат, мм<input type="number" id="revmm4" min="0.5" max="15" step="0.5" value="5"></label></div>
-  <p class="hint">Начало стикера обрезано — уменьшите откат на 1 мм. Печать начинается ниже начала этикетки — увеличьте на 1 мм. Число запоминается.</p>
+  <div class="row"><label>Откат перед печатью<select id="rev4"><option value="back" selected>Включён</option><option value="off">Выключен</option></select></label><label>Откат (подбор)<input type="number" id="revmm4" min="0.5" max="15" step="0.5" value="5"></label></div>
+  <p class="hint">Верх стикера обрезан — уменьшите число на 0.5. Сверху лишнее пустое место — увеличьте на 0.5. Число запоминается.</p>
   <div class="row"><label>Ширина этикетки, мм<input type="number" id="lwmm" min="15" max="100" step="1" value="44"></label><label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label></div>
   <button class="sec" id="ruler">Напечатать разметку для подгонки</button>
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
