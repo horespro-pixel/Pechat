@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d141c);--ink:light-dark(#13202b,#e6edf3);--mut:light-dark(#5b6976,#94a3b1);--line:light-dark(#dde4ea,#243240);--ice:#1b5bc9;--ok:light-dark(#1d7a3a,#5fd38a);--bad:light-dark(#cf3326,#ff7b6f);--card:light-dark(#f4f7fb,#131d28)}
 *{box-sizing:border-box;min-width:0}
@@ -101,22 +101,29 @@ const url=(job.u||DEF_URL).replace(/#.*$/,'');
 
 /* ---- sticker drawing (same layout as the storage page) ---- */
 const F='"Golos Text",Roboto,Arial,sans-serif';
-function fit(x,t,w,max,wt){let s=max;for(;s>8;s--){x.font=`${wt} ${s}px ${F}`;if(x.measureText(t).width<=w)break}return s}
 function wrap(x,t,w){const ws=t.split(/\s+/).filter(Boolean),ls=[];let cur='';for(const wd of ws){const tr=cur?cur+' '+wd:wd;if(!cur||x.measureText(tr).width<=w)cur=tr;else{ls.push(cur);cur=wd}}if(cur)ls.push(cur);return ls}
-function drawName(x,t,ox,oy,w,h){
- for(let s=Math.floor(h*.62);s>=11;s--){x.font=`700 ${s}px ${F}`;const ls=wrap(x,t,w),lh=Math.round(s*1.1);if(ls.length*lh<=h&&ls.every(l=>x.measureText(l).width<=w)){const top=oy+Math.floor((h-ls.length*lh)/2);ls.forEach((l,i)=>x.fillText(l,ox,top+i*lh));return}}
- x.font=`700 11px ${F}`;wrap(x,t,w).slice(0,Math.max(1,Math.floor(h/12))).forEach((l,i)=>{while(l.length>1&&x.measureText(l).width>w)l=l.slice(0,-1);x.fillText(l,ox,oy+i*12)});
+const MON=['ЯНВ','ФЕВ','МАР','АПР','МАЙ','ИЮН','ИЮЛ','АВГ','СЕН','ОКТ','НОЯ','ДЕК'];
+const monTxt=f=>{const k=+String(f||'').slice(5,7);return k>=1&&k<=12?MON[k-1]+' '+String(f).slice(0,4):''};
+function nameBlock(x,t,ox,oy,w,h){
+ for(let s=Math.min(46,Math.floor(h*.42));s>=12;s--){x.font=`700 ${s}px ${F}`;const ls=wrap(x,t,w),lh=Math.round(s*1.12);if(ls.length*lh<=h&&ls.every(l=>x.measureText(l).width<=w)){const top=oy+Math.floor((h-ls.length*lh)/2);ls.forEach((l,i)=>x.fillText(l,ox+Math.round((w-x.measureText(l).width)/2),top+i*lh));return}}
+ x.font=`700 12px ${F}`;wrap(x,t,w).slice(0,Math.max(1,Math.floor(h/13))).forEach((l,i)=>{while(l.length>1&&x.measureText(l).width>w)l=l.slice(0,-1);x.fillText(l,ox,oy+i*13)});
 }
-function sticker([n,name,froze]){
- const W=+$('#head').value||384,H=Math.round((+$('#hmm').value||30)*8),m=12,g=8;
+// layout: black band with №/month on top, big centred name on the left, QR on the right, optional small note under the name
+function sticker([n,name,froze,note]){
+ const W=+$('#head').value||384,H=Math.round((+$('#hmm').value||30)*8),m=10,g=8;
  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
- x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.textBaseline='top';
- const qs=Math.max(40,Math.min(H-2*m-g-Math.round(H*.3),Math.round(W*.55)));
- try{const qr=qrcode(0,'M');qr.addData(url+'#f-'+String(n).padStart(4,'0'));qr.make();const N=qr.getModuleCount(),cell=Math.max(1,Math.floor(qs/N)),o=Math.floor((qs-cell*N)/2);for(let r=0;r<N;r++)for(let k=0;k<N;k++)if(qr.isDark(r,k))x.fillRect(m+o+k*cell,m+o+r*cell,cell,cell)}catch(e){log('QR: '+e.message)}
- const rx=m+qs+g,rw=W-rx-m,nt='№'+n,dt=froze?String(froze).slice(5,7)+'.'+String(froze).slice(0,4):'';
- const f1=fit(x,nt,rw,Math.round(qs*.4),700);x.font=`700 ${f1}px ${F}`;x.fillText(nt,rx,m);
- const f2=fit(x,dt,rw,Math.round(qs*.24),600);x.font=`600 ${f2}px ${F}`;x.fillText(dt,rx,m+Math.round(f1*1.15)+4);
- drawName(x,String(name||''),m,m+qs+g,W-2*m,H-2*m-qs-g);
+ x.fillStyle='#fff';x.fillRect(0,0,W,H);
+ const bh=Math.round(H*.22),nt='№'+n,dt=monTxt(froze);
+ x.fillStyle='#000';x.fillRect(m,m,W-2*m,bh);
+ let fs=Math.round(bh*.68);for(;fs>10;fs--){x.font=`700 ${fs}px ${F}`;if(x.measureText(nt).width+x.measureText(dt).width+40<=W-2*m)break}
+ x.fillStyle='#fff';x.textBaseline='middle';x.font=`700 ${fs}px ${F}`;
+ x.fillText(nt,m+12,m+bh/2+1);x.fillText(dt,W-m-12-x.measureText(dt).width,m+bh/2+1);
+ x.fillStyle='#000';x.textBaseline='top';
+ const top=m+bh+g,qs=H-m-top,qx=W-m-qs;
+ try{const qr=qrcode(0,'M');qr.addData(url+'#f-'+String(n).padStart(4,'0'));qr.make();const N=qr.getModuleCount(),cell=Math.max(1,Math.floor(qs/N)),o=Math.floor((qs-cell*N)/2);for(let r=0;r<N;r++)for(let k=0;k<N;k++)if(qr.isDark(r,k))x.fillRect(qx+o+k*cell,top+o+r*cell,cell,cell)}catch(e){log('QR: '+e.message)}
+ const nw=qx-g-m;let nh=qs;
+ if(note){const ns=Math.round(H*.085);x.font=`500 ${ns}px ${F}`;let t=String(note);while(t.length>1&&x.measureText(t).width>nw)t=t.slice(0,-1);x.fillText(t,m+Math.round((nw-x.measureText(t).width)/2),H-m-ns);nh-=ns+6}
+ nameBlock(x,String(name||''),m,top,nw,nh);
  const im=x.getImageData(0,0,W,H),p=im.data;for(let i=0;i<p.length;i+=4){const v=(p[i]+p[i+1]+p[i+2])/3<150?0:255;p[i]=p[i+1]=p[i+2]=v;p[i+3]=255}x.putImageData(im,0,0);
  return c;
 }
