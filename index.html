@@ -45,7 +45,8 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
  <div class="stk" id="stk"></div>
  <button class="go" id="go">Печать</button>
  <div class="msg" id="msg" hidden></div>
- <button class="sec" id="diag">Проверить принтер</button>
+ <button class="sec" id="seek">Найти начало этикетки</button>
+ <button class="sec" id="diag" style="margin-top:8px">Проверить принтер</button>
  <p class="hint">Откройте эту страницу в Chrome. При первой печати Chrome покажет список устройств — выберите свой принтер. Приложение FlashLabel на телефоне должно быть закрыто, иначе принтер занят.</p>
  <details id="set">
   <summary>Настройки</summary>
@@ -230,6 +231,15 @@ $('#diag').addEventListener('click',async()=>{
   for(const [name,cmd] of [['модель',[0x10,0xff,0x20,0xf0]],['прошивка',[0x10,0xff,0x20,0xf1]],['серийный №',[0x10,0xff,0x20,0xf2]],['батарея',[0x10,0xff,0x50,0xf1]],['статус',[0x10,0xff,0x40]],['плотность',[0x10,0xff,0x11]],['вся информация',[0x10,0xff,0x70]]])log(name+' ('+hex(cmd)+'): '+show(await ask(cmd)));
   say('Проверка закончена. Скопируйте журнал (ниже) и отправьте Claude.','ok');
  }catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
+ finally{busy=false}
+});
+$('#seek').addEventListener('click',async()=>{
+ if(busy)return;busy=true;
+ try{await connect();say('Ищу начало этикетки…');
+  log('тип бумаги (с зазором): '+show(await ask([0x10,0xff,0x84,0x00])));
+  const r=await ask([0x10,0x0c],10000);log('поиск начала (10 0C): '+show(r));
+  say(r.length?'Готово. Если вышла целая пустая этикетка — напишите Claude: значит, этот принтер ищет начало только сам.':'Принтер не ответил на команду. Скопируйте журнал и отправьте Claude.',r.length?'ok':'bad')}
+ catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
  finally{busy=false}
 });
 $('#ruler').addEventListener('click',async()=>{
