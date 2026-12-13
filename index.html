@@ -108,12 +108,12 @@ function nameBlock(x,t,ox,oy,w,h){
  for(let s=Math.min(46,Math.floor(h*.42));s>=12;s--){x.font=`700 ${s}px ${F}`;const ls=wrap(x,t,w),lh=Math.round(s*1.12);if(ls.length*lh<=h&&ls.every(l=>x.measureText(l).width<=w)){const top=oy+Math.floor((h-ls.length*lh)/2);ls.forEach((l,i)=>x.fillText(l,ox+Math.round((w-x.measureText(l).width)/2),top+i*lh));return}}
  x.font=`700 12px ${F}`;wrap(x,t,w).slice(0,Math.max(1,Math.floor(h/13))).forEach((l,i)=>{while(l.length>1&&x.measureText(l).width>w)l=l.slice(0,-1);x.fillText(l,ox,oy+i*13)});
 }
-// layout: black band with №/month on top, big centred name on the left, QR on the right, optional small note under the name
+// layout: black band with code/month on top, big centred name on the left, QR on the right, optional small note under the name
 function sticker([n,name,froze,note]){
  const W=+$('#head').value||384,H=Math.round((+$('#hmm').value||30)*8),m=10,g=8;
  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
  x.fillStyle='#fff';x.fillRect(0,0,W,H);
- const bh=Math.round(H*.22),nt='№'+n,dt=monTxt(froze);
+ const bh=Math.round(H*.22),nt='F-'+String(n).padStart(4,'0'),dt=monTxt(froze);
  x.fillStyle='#000';x.fillRect(m,m,W-2*m,bh);
  let fs=Math.round(bh*.68);for(;fs>10;fs--){x.font=`700 ${fs}px ${F}`;if(x.measureText(nt).width+x.measureText(dt).width+40<=W-2*m)break}
  x.fillStyle='#fff';x.textBaseline='middle';x.font=`700 ${fs}px ${F}`;
