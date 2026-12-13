@@ -27,6 +27,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:52px;padding:12px 18px;font-weight:600}
 .go{width:100%;background:var(--ice);color:#fff;font-size:19px;margin:18px 0 10px}
 .go:disabled{opacity:.6}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;margin:0 0 10px;min-height:44px}.chk input{width:22px;height:22px;flex:none}
 .sec{width:100%;background:transparent;color:var(--ink);border:1px solid var(--line)}
 a.sec{display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:14px;min-height:52px;font-weight:600;margin-bottom:8px}
 .msg{padding:12px 14px;border-radius:12px;background:var(--card);margin:10px 0;font-size:15px}
@@ -45,6 +46,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
 <main>
  <div class="stk" id="stk"></div>
  <button class="go" id="go">Печать</button>
+ <label class="chk"><input type="checkbox" id="manual"> Ленту только что выровняли кнопкой на принтере</label>
  <div class="msg" id="msg" hidden></div>
  <a class="sec store" id="store" href="#">Открыть склад</a>
  <button class="sec" style="margin-top:8px" id="seek">Найти начало этикетки</button>
@@ -66,7 +68,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 18</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 19</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -236,8 +238,9 @@ const show=r=>{if(!r.length)return '(нет ответа)';const t=[...r].every(
 
 async function printOne(c,i,total){
  const [enable,stop]=VAR[$('#variant').value],dens=$('#density').value;
- const r0=raster(c),pad=Math.max(0,Math.round((+$('#padmm').value||0)*8)),bpr=r0.bpr,H=r0.H+pad,out=new Uint8Array(bpr*H);out.set(r0.out,pad*bpr);
- if(pad)log('сдвиг вниз: '+pad+' строк ('+(pad/8)+' мм)');
+ // printing right after our own print: the printer itself pulls back the post-print feed, so add it to the top margin
+ const cont=i>0||!$('#manual').checked,pad=Math.max(0,Math.round(((+$('#padmm').value||0)+(cont?(+$('#feedmm').value||0):0))*8)),r0=raster(c),bpr=r0.bpr,H=r0.H+pad,out=new Uint8Array(bpr*H);out.set(r0.out,pad*bpr);
+ log((cont?'подряд за прошлой печатью':'после ручного выравнивания')+', сдвиг вниз: '+pad+' строк ('+(pad/8)+' мм)');
  log(`— Стикер ${i+1}/${total}: ${bpr*8}×${H}, протокол ${$('#variant').value}`);
  log('статус: '+show(await ask([0x10,0xff,0x40])));
  if(ls.get('sentDensity','')!==dens){log('плотность: '+show(await ask([0x10,0xff,0x10,0x00,+dens])));ls.set('sentDensity',dens);await sleep(100)}
@@ -262,6 +265,7 @@ $('#go').addEventListener('click',async()=>{
   await connect();
   let ok=0;
   for(let i=0;i<canvases.length;i++){say(`Печатаю ${i+1} из ${canvases.length}…`);if(await printOne(canvases[i],i,canvases.length))ok++;if(i<canvases.length-1)await settle()}
+  ls.set('lastPrint',String(Date.now()));$('#manual').checked=false;
   if(ok===canvases.length)say(canvases.length>1?`Готово: напечатано ${ok} ${pl(ok,'стикер','стикера','стикеров')}.`:'Готово, стикер напечатан.','ok');
   else say('Принтер не подтвердил печать. Если этикетка не вышла — в «Настройках» переключите протокол на другой и нажмите «Печать» ещё раз. Если не помогло — скопируйте журнал и отправьте Claude.','bad');
  }catch(e){log('Ошибка: '+e.name+': '+e.message);say(e.name==='NotFoundError'?'Принтер не выбран.':'Ошибка: '+e.message,'bad')}
@@ -294,6 +298,7 @@ $('#ruler').addEventListener('click',async()=>{
 $('#forget').addEventListener('click',()=>{ls.set('dev','');try{dev&&dev.gatt.connected&&dev.gatt.disconnect()}catch(e){}dev=null;wr=null;status(false,'Принтер не подключён');say('Готово. При следующей печати Chrome снова покажет список устройств.')});
 
 $('#store').href=url+(!test&&job.s.length===1?'#'+((KIND[String(job.s[0][4]||'F').toUpperCase()]||KIND.F)[1])+'-'+String(job.s[0][0]).padStart(4,'0'):'');
+{const last=+ls.get('lastPrint','0');$('#manual').checked=!(Date.now()-last<15*60*1000)}
 draw();
 if(document.fonts&&document.fonts.load)document.fonts.load('700 20px "Golos Text"').then(draw,()=>{});
 if(!navigator.bluetooth)say('Этот браузер не умеет работать с Bluetooth. Откройте ссылку в Chrome на Android (на iPhone такое не работает).','bad');
