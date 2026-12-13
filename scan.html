@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Сканер стикеров</title>
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.45 "Golos Text",system-ui,sans-serif;overflow:hidden}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+.frame{position:fixed;left:50%;top:44%;width:min(70vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 100vmax #0008;outline:3px solid #fff}
+.frame.hit{outline-color:#5fd38a}
+.top{position:fixed;top:0;left:0;right:0;padding:calc(14px + env(safe-area-inset-top)) 16px 12px;text-align:center}
+.top h1{margin:0;font-size:22px}
+.top p{margin:4px 0 0;font-size:15px;color:#ffffffcc}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;font-weight:600;border:0;border-radius:14px;min-height:52px;padding:12px 20px;background:#fff;color:#111;cursor:pointer}
+button.alt{background:#ffffff26;color:#fff}
+.msg{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));text-align:center;font-size:17px;font-weight:600;min-height:24px;text-shadow:0 1px 3px #000}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<div class="frame" id="frame"></div>
+<div class="top"><h1>Сканер стикеров</h1><p>Наведите камеру на QR-код стикера</p></div>
+<div class="msg" id="msg"></div>
+<div class="bar">
+ <button id="start" hidden>Включить камеру</button>
+ <button class="alt" id="torch" hidden>Фонарик</button>
+ <button class="alt" id="back">Назад к складу</button>
+</div>
+<script src="jsQR.js"></script>
+<script>
+{
+const STORE='https://claude.ai/artifact/Sm7b43PYQJ44gtQS8FVXm8';
+const $=s=>document.querySelector(s),v=$('#v'),msg=t=>{$('#msg').textContent=t};
+let stream=null,track=null,det=null,done=false,torchOn=false;
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+if('BarcodeDetector' in window){try{det=new BarcodeDetector({formats:['qr_code']})}catch(e){det=null}}
+
+async function start(){
+ $('#start').hidden=true;msg('Включаю камеру…');
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  v.srcObject=stream;await v.play();track=stream.getVideoTracks()[0];
+  try{const caps=track.getCapabilities?track.getCapabilities():{};if(caps.torch)$('#torch').hidden=false}catch(e){}
+  msg('');loop();
+ }catch(e){
+  msg(e.name==='NotAllowedError'?'Нет доступа к камере. Разрешите камеру для этого сайта и нажмите «Включить камеру».':'Камера недоступна: '+e.message);
+  $('#start').hidden=false;
+ }
+}
+function found(text){
+ const m=String(text).match(/#f-(\d+)/i);
+ if(!m){msg('Это не стикер из морозилки');return false}
+ done=true;$('#frame').classList.add('hit');
+ const id=m[1].padStart(4,'0');msg('F-'+id+' — открываю на складе…');
+ try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}
+ const base=/^https:\/\/claude\.ai\/artifact\//.test(text)?String(text).replace(/#.*$/,''):STORE;
+ setTimeout(()=>{if(stream)stream.getTracks().forEach(t=>t.stop());location.href=base+'#f-'+id},350);
+ return true;
+}
+async function scanOnce(){
+ if(!v.videoWidth)return;
+ if(det){try{const r=await det.detect(v);for(const c of r)if(found(c.rawValue))return;return}catch(e){det=null}}
+ const k=Math.min(1,720/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*k),h=Math.round(v.videoHeight*k);
+ cv.width=w;cv.height=h;cx.drawImage(v,0,0,w,h);
+ const r=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});
+ if(r&&r.data)found(r.data);
+}
+function loop(){if(done)return;scanOnce().finally(()=>setTimeout(loop,180))}
+$('#start').addEventListener('click',start);
+$('#torch').addEventListener('click',async()=>{try{torchOn=!torchOn;await track.applyConstraints({advanced:[{torch:torchOn}]});$('#torch').textContent=torchOn?'Выключить фонарик':'Фонарик'}catch(e){msg('Фонарик недоступен')}});
+$('#back').addEventListener('click',()=>{if(stream)stream.getTracks().forEach(t=>t.stop());location.href=STORE});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream){stream.getTracks().forEach(t=>t.stop());stream=null}else if(!document.hidden&&!stream&&!done)start()});
+if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)start();else msg('Этот браузер не даёт доступ к камере. Откройте страницу в Chrome.');
+}
+</script>
+</body>
+</html>

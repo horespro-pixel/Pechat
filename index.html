@@ -55,8 +55,6 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
    <label>Ширина печати, точек<input type="number" id="head" min="96" max="832" step="8" value="384"></label>
   </div>
   <div class="row"><label>Ширина этикетки, мм<input type="number" id="lwmm" min="15" max="100" step="1" value="40"></label><label>Высота этикетки, мм<input type="number" id="hmm" min="10" max="100" step="1" value="30"></label></div>
-  <button class="sec" id="feed">Прогнать одну этикетку</button>
-  <p class="hint">Только если печать съехала и стикер разрезало на две этикетки (обычно после печати из FlashLabel). Если лента стоит ровно, выйдет одна пустая этикетка.</p>
   <button class="sec" id="ruler">Напечатать разметку для подгонки</button>
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
@@ -232,12 +230,6 @@ $('#diag').addEventListener('click',async()=>{
   for(const [name,cmd] of [['модель',[0x10,0xff,0x20,0xf0]],['прошивка',[0x10,0xff,0x20,0xf1]],['серийный №',[0x10,0xff,0x20,0xf2]],['батарея',[0x10,0xff,0x50,0xf1]],['статус',[0x10,0xff,0x40]],['плотность',[0x10,0xff,0x11]],['вся информация',[0x10,0xff,0x70]]])log(name+' ('+hex(cmd)+'): '+show(await ask(cmd)));
   say('Проверка закончена. Скопируйте журнал (ниже) и отправьте Claude.','ok');
  }catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
- finally{busy=false}
-});
-$('#feed').addEventListener('click',async()=>{
- if(busy)return;busy=true;
- try{await connect();const [enable,stop]=VAR[$('#variant').value];await write(new Uint8Array(12));await sleep(50);await write(enable);await sleep(50);await write([0x1d,0x0c]);await sleep(300);log('выравнивание: '+show(await ask(stop,15000)));say('Готово: лента стоит в начале следующей этикетки.','ok')}
- catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
  finally{busy=false}
 });
 $('#ruler').addEventListener('click',async()=>{
