@@ -66,7 +66,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 17</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 18</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -253,13 +253,15 @@ async function printOne(c,i,total){
  const r=await ask(stop,60000);log('завершение: '+show(r));
  return r.length&&(r[0]===0xaa||new TextDecoder().decode(r).startsWith('OK'));
 }
+// between labels: the printer answers before the tape has physically stopped — wait, then poll status until it is idle
+async function settle(){await sleep(1500);for(let t=0;t<15;t++){const r=await ask([0x10,0xff,0x40],1500),st=r.length?r[r.length-1]:0;if(!(st&1))break;log('принтер ещё занят, жду');await sleep(400)}await sleep(500)}
 let busy=false;
 $('#go').addEventListener('click',async()=>{
  if(busy)return;busy=true;$('#go').disabled=true;
  try{
   await connect();
   let ok=0;
-  for(let i=0;i<canvases.length;i++){say(`Печатаю ${i+1} из ${canvases.length}…`);if(await printOne(canvases[i],i,canvases.length))ok++;await sleep(400)}
+  for(let i=0;i<canvases.length;i++){say(`Печатаю ${i+1} из ${canvases.length}…`);if(await printOne(canvases[i],i,canvases.length))ok++;if(i<canvases.length-1)await settle()}
   if(ok===canvases.length)say(canvases.length>1?`Готово: напечатано ${ok} ${pl(ok,'стикер','стикера','стикеров')}.`:'Готово, стикер напечатан.','ok');
   else say('Принтер не подтвердил печать. Если этикетка не вышла — в «Настройках» переключите протокол на другой и нажмите «Печать» ещё раз. Если не помогло — скопируйте журнал и отправьте Claude.','bad');
  }catch(e){log('Ошибка: '+e.name+': '+e.message);say(e.name==='NotFoundError'?'Принтер не выбран.':'Ошибка: '+e.message,'bad')}
