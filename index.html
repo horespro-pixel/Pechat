@@ -70,7 +70,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 21</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 22</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -134,11 +134,13 @@ function nameBlock(x,t,ox,oy,w,h){
 // kind: F = freezer (month), S = sous-vide, H = fridge (day); S/H print Cyrillic С/Х, QR uses latin s/h
 const KIND={F:['F','f'],S:['С','s'],H:['Х','h']};
 const dayTxt=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'.'+m[2]+'.'+m[1]:''};
-function drawLayout(x,X0,Y0,W,H,[n,name,froze,note,kind]){
+const dmTxt=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'.'+m[2]:''};
+function drawLayout(x,X0,Y0,W,H,[n,name,froze,note,kind,exp]){
  const K=KIND[String(kind||'F').toUpperCase()]||KIND.F,id4=String(n).padStart(4,'0');
  if(!note&&K[1]==='s')note='сувид';
  const sx=8,t0=10,bot=12,g=8,L=X0+sx,R=X0+W-sx,cw=R-L;
- const bh=Math.round(H*.2),nt=K[0]+'-'+id4,dt=K[1]==='f'?monTxt(froze):dayTxt(froze);
+ // fridge labels: best-before without the year ('до 18.12'), or the day it was made if no expiry was given
+ const bh=Math.round(H*.2),nt=K[0]+'-'+id4,dt=K[1]==='f'?monTxt(froze):(exp?'до '+dmTxt(exp):dmTxt(froze));
  x.fillStyle='#000';x.fillRect(L,Y0+t0,cw,bh);
  let fs=Math.round(bh*.7);for(;fs>10;fs--){x.font=`700 ${fs}px ${F}`;if(x.measureText(nt).width+x.measureText(dt).width+28<=cw)break}
  x.fillStyle='#fff';x.textBaseline='middle';x.font=`700 ${fs}px ${F}`;
