@@ -51,6 +51,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
  <a class="sec store" id="store" href="#">Открыть склад</a>
  <button class="sec" style="margin-top:8px" id="seek">Найти начало этикетки</button>
  <button class="sec" id="diag" style="margin-top:8px">Проверить принтер</button>
+ <button class="sec" id="probe" style="margin-top:8px">Проверить другой принтер (без печати)</button>
  <p class="hint">Откройте эту страницу в Chrome. При первой печати Chrome покажет список устройств — выберите свой принтер. Приложение FlashLabel на телефоне должно быть закрыто, иначе принтер занят.</p>
  <details id="set">
   <summary>Настройки</summary>
@@ -70,7 +71,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--ca
   <p class="hint">Разметка показывает миллиметры по ширине и высоте: по ней видно, какая часть изображения попадает на этикетку.</p>
   <button class="sec" id="forget">Забыть выбранный принтер</button>
  </details>
- <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 23</p>
+ <p class="hint" style="text-align:center;margin-top:18px">Версия страницы: 24</p>
  <details id="logBox">
   <summary>Журнал</summary>
   <pre id="log"></pre>
@@ -87,7 +88,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ');
 const UUID=s=>s.length===4?`0000${s}-0000-1000-8000-00805f9b34fb`:s;
 // UART-like services used by this printer family: [service, write, notify]
 const PAIRS=[['18f0','2af1','2af0'],['ff00','ff02','ff01'],['49535343-fe7d-4ae5-8fa9-9fafd205e455','49535343-8841-43f4-a8d4-ecbe34729bb3','49535343-1e4d-4bd9-ba61-23c647249616'],['e7810a71-73ae-499d-8c15-faa9aef0c3f2','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f','bef8d6c9-9c21-4c9e-b632-bd58c1009f9f'],['ffe0','ffe1','ffe1'],['ae30','ae01','ae02']].map(p=>p.map(UUID));
-const EXTRA=['fee7','ff10','ae00','ff80'].map(UUID);
+const EXTRA=['fee7','ff10','ae00','ff80','ae30','ffe0','fff0','ffb0','ffd0','fee9','af30','180a','6e400001-b5a3-f393-e0a9-e50e24dcca9e'].map(UUID);
 const VAR={aiyin:[[0x10,0xff,0xfe,0x01],[0x10,0xff,0xfe,0x45]],base:[[0x10,0xff,0xf1,0x03],[0x10,0xff,0xf1,0x45]]};
 const DEF_URL='https://claude.ai/artifact/Sm7b43PYQJ44gtQS8FVXm8';
 
@@ -324,6 +325,26 @@ $('#ruler').addEventListener('click',async()=>{
  try{await connect();say('Печатаю разметку…');await printOne(ruler(),0,1);say('Разметка напечатана. Сфотографируйте её и отправьте Claude.','ok')}
  catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
  finally{busy=false}
+});
+// look at any other BLE printer without printing and without replacing the saved one
+$('#probe').addEventListener('click',async()=>{
+ if(busy)return;busy=true;let d=null;
+ try{
+  if(!navigator.bluetooth)throw new Error('В этом браузере нет Bluetooth. Откройте страницу в Chrome на Android.');
+  const all=[...new Set([...PAIRS.map(p=>p[0]),UUID('ff00'),...EXTRA])];
+  say('Выберите в списке другой принтер (например P1). Печатать он ничего не будет.');
+  d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:all});
+  $('#logBox').open=true;log('— Проверка другого принтера —');log('Устройство: '+(d.name||'(без имени)'));
+  let srv;for(let i=0;i<3;i++){try{srv=await d.gatt.connect();break}catch(e){log('Подключение, попытка '+(i+1)+': '+e.message);if(i===2)throw e;await sleep(800)}}
+  const svcs=await srv.getPrimaryServices();
+  if(!svcs.length)log('Знакомых сервисов не найдено');
+  for(const sv of svcs){let cs=[];try{cs=await sv.getCharacteristics()}catch(e){}
+   log('Сервис '+sv.uuid+': '+cs.map(c=>c.uuid+' ['+Object.entries(c.properties).filter(([,v])=>v===true).map(([k])=>k).join('/')+']').join(', '));
+   if(sv.uuid===UUID('180a'))for(const c of cs){try{const v=await c.readValue();log('  '+c.uuid.slice(4,8)+' = '+new TextDecoder().decode(v).replace(/\0+$/,''))}catch(e){}}
+  }
+  say('Проверка закончена, печати не было. Сделайте скриншот журнала (ниже) и отправьте Claude.','ok');
+ }catch(e){log('Ошибка: '+e.name+': '+e.message);say('Ошибка: '+e.message,'bad')}
+ finally{try{d&&d.gatt.connected&&d.gatt.disconnect()}catch(e){}busy=false}
 });
 $('#forget').addEventListener('click',()=>{ls.set('dev','');try{dev&&dev.gatt.connected&&dev.gatt.disconnect()}catch(e){}dev=null;wr=null;status(false,'Принтер не подключён');say('Готово. При следующей печати Chrome снова покажет список устройств.')});
 
